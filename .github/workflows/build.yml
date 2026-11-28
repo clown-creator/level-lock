@@ -7,6 +7,6 @@ on:
 
 jobs:
   build:
-    uses: geode-sdk/geode/.github/workflows/build-mod.yml@main
+    uses: geode-sdk/action-build-mod@main
     with:
       platforms: windows
