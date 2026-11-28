@@ -11,11 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Get the Codeberg build action
+        shell: bash
+        run: git clone --depth 1 https://codeberg.org/geode-sdk/build-geode-mod.git .geode-action
+
       - name: Build the mod
         id: build
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          sdk: nightly
+        uses: ./.geode-action
 
       - uses: actions/upload-artifact@v4
         with:
