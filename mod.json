@@ -1,0 +1,14 @@
+{
+    "geode": "4.0.0",
+    "gd": {
+        "win": "2.2074",
+        "android": "2.2074",
+        "mac": "2.2074",
+        "ios": "2.2074"
+    },
+    "id": "clown-creator.level-lock",
+    "name": "Level Lock",
+    "version": "v1.0.0",
+    "developer": "clown-creator",
+    "description": "Verrouille le jeu sur un seul niveau et ses copies."
+}
