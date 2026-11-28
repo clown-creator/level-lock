@@ -1,89 +1,68 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
-#include <Geode/modify/EditLevelLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
 
 using namespace geode::prelude;
 
-static std::string g_lockedLevelName = "";
+static int getLockedID() {
+    return Mod::get()->getSavedValue<int>("locked-level", 0);
+}
+static void setLockedID(int id) {
+    Mod::get()->setSavedValue<int>("locked-level", id);
+}
 
-class $modify(LockedLevelInfoLayer, LevelInfoLayer) {
+class $modify(LockLevelInfoLayer, LevelInfoLayer) {
+    struct Fields {
+        bool m_bypass = false;
+    };
+
     void onPlay(CCObject* sender) {
-        std::string currentName = this->m_level->m_levelName;
+        int id = m_level->m_levelID.value();
 
-        // Si aucun niveau n'est encore verrouillé, on propose de le verrouiller
-        if (g_lockedLevelName.empty()) {
+        // niveaux locaux : on ne touche à rien
+        if (id == 0) return LevelInfoLayer::onPlay(sender);
+
+        int locked = getLockedID();
+
+        // un autre niveau est locké -> on bloque
+        if (locked != 0 && locked != id) {
             FLAlertLayer::create(
-                "Verrouiller ce niveau ?",
-                "Veux-tu bloquer le jeu sur <cy>" + currentName + "</c> ?\n(Annuler = jouer normalement sans bloquer)",
-                "Annuler",
-                "Oui, verrouiller",
-                [this, sender, currentName](FLAlertLayer* layer, bool btn2) {
-                    if (btn2) {
-                        // Si l'utilisateur clique sur "Oui, verrouiller"
-                        g_lockedLevelName = currentName;
-                        FLAlertLayer::create(
-                            "Niveau Verrouille !",
-                            "Le jeu est maintenant bloque sur <cy>" + g_lockedLevelName + "</c>.",
-                            "OK"
-                        )->show();
-                        LevelInfoLayer::onPlay(sender);
-                    } else {
-                        // Si l'utilisateur clique sur "Annuler", on lance le niveau sans le bloquer
-                        LevelInfoLayer::onPlay(sender);
-                    }
-                }
+                "Locked",
+                fmt::format("Tu dois d'abord finir le niveau <cy>{}</c> !", locked),
+                "OK"
             )->show();
             return;
         }
 
-        // Si un niveau est déjà verrouillé, on vérifie si c'est le bon ou une copie
-        if (currentName == g_lockedLevelName) {
-            LevelInfoLayer::onPlay(sender);
-        } else {
-            FLAlertLayer::create(
-                "Acces Refuse",
-                "Tu ne peux jouer qu'a <cy>" + g_lockedLevelName + "</c> ou sa copie !",
-                "OK"
-            )->show();
+        // c'est le niveau locké, ou on a déjà répondu au popup
+        if (locked == id || m_fields->m_bypass) {
+            m_fields->m_bypass = false;
+            return LevelInfoLayer::onPlay(sender);
         }
+
+        // popup de choix
+        Ref<LockLevelInfoLayer> self = this;
+        createQuickPopup(
+            "Lock mode",
+            "Veux-tu <cr>locker</c> ce niveau ?\nTu ne pourras pas jouer a un autre niveau avant de l'avoir fini.",
+            "Play without lock", "Lock",
+            [self, sender, id](auto, bool lockBtn) {
+                if (lockBtn) setLockedID(id);
+                self->m_fields->m_bypass = true;
+                self->onPlay(sender);
+            }
+        );
     }
 };
 
-class $modify(LockedEditLevelLayer, EditLevelLayer) {
-    void onPlay(CCObject* sender) {
-        std::string currentName = this->m_level->m_levelName;
+class $modify(LockPlayLayer, PlayLayer) {
+    void levelComplete() {
+        PlayLayer::levelComplete();
 
-        if (g_lockedLevelName.empty()) {
-            FLAlertLayer::create(
-                "Verrouiller ce niveau ?",
-                "Veux-tu bloquer le jeu sur <cy>" + currentName + "</c> ?\n(Annuler = jouer normalement sans bloquer)",
-                "Annuler",
-                "Oui, verrouiller",
-                [this, sender, currentName](FLAlertLayer* layer, bool btn2) {
-                    if (btn2) {
-                        g_lockedLevelName = currentName;
-                        FLAlertLayer::create(
-                            "Niveau Verrouille !",
-                            "Le jeu est maintenant bloque sur <cy>" + g_lockedLevelName + "</c>.",
-                            "OK"
-                        )->show();
-                        EditLevelLayer::onPlay(sender);
-                    } else {
-                        EditLevelLayer::onPlay(sender);
-                    }
-                }
-            )->show();
-            return;
-        }
-
-        if (currentName == g_lockedLevelName) {
-            EditLevelLayer::onPlay(sender);
-        } else {
-            FLAlertLayer::create(
-                "Acces Refuse",
-                "Tu ne peux jouer qu'a <cy>" + g_lockedLevelName + "</c> ou sa copie !",
-                "OK"
-            )->show();
+        if (!m_isPracticeMode && !m_isTestMode) {
+            if (m_level->m_levelID.value() == getLockedID()) {
+                setLockedID(0); // niveau fini -> on déverrouille
+            }
         }
     }
 };
