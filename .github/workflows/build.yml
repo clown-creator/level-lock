@@ -15,6 +15,38 @@ jobs:
         shell: bash
         run: git clone --depth 1 https://codeberg.org/geode-sdk/build-geode-mod.git .geode-action
 
+      - name: Make the action compatible with GitHub
+        shell: python
+        run: |
+          import re
+          p = ".geode-action/action.yml"
+          L = open(p, encoding="utf-8").read().split("\n")
+          out = []
+          i = 0
+          while i < len(L):
+              m = re.match(r"^(\s*)- ", L[i])
+              if not m:
+                  out.append(L[i])
+                  i += 1
+                  continue
+              n = len(m.group(1))
+              j = i + 1
+              while j < len(L) and (L[j].strip() == "" or len(L[j]) - len(L[j].lstrip()) > n):
+                  j += 1
+              blk = L[i:j]
+              k = len(blk)
+              while k > 0 and blk[k - 1].strip() == "":
+                  k -= 1
+              core, tail = blk[:k], blk[k:]
+              pad = " " * (n + 2)
+              has_run = bool(re.match(r"^\s*- run:", core[0])) or any(re.match("^" + pad + "run:", x) for x in core[1:])
+              has_shell = bool(re.match(r"^\s*- shell:", core[0])) or any(re.match("^" + pad + "shell:", x) for x in core[1:])
+              if has_run and not has_shell:
+                  core.append(pad + "shell: bash")
+              out += core + tail
+              i = j
+          open(p, "w", encoding="utf-8").write("\n".join(out))
+
       - name: Build the mod
         id: build
         uses: ./.geode-action
