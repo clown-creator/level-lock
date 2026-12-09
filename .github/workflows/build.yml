@@ -11,12 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Bloquer la mise à jour de LLVM
-        shell: pwsh
-        run: |
-          choco pin add -n=llvm
-          choco pin list
-
       - name: Build the mod
         id: build
         uses: geode-sdk/build-geode-mod@main
