@@ -4,6 +4,9 @@
 
 using namespace geode::prelude;
 
+// niveau pour lequel on a choisi "Play without lock"
+static int g_freeID = 0;
+
 static int getLockedID() {
     return Mod::get()->getSavedValue<int>("locked-level", 0);
 }
@@ -12,9 +15,10 @@ static void setLockedID(int id) {
 }
 
 class $modify(LockLevelInfoLayer, LevelInfoLayer) {
-    struct Fields {
-        bool m_bypass = false;
-    };
+    bool init(GJGameLevel* level, bool challenge) {
+        g_freeID = 0; // nouvel écran de niveau : on redemande
+        return LevelInfoLayer::init(level, challenge);
+    }
 
     void onPlay(CCObject* sender) {
         int id = m_level->m_levelID.value();
@@ -34,13 +38,11 @@ class $modify(LockLevelInfoLayer, LevelInfoLayer) {
             return;
         }
 
-        // c'est le niveau locké, ou on a déjà répondu au popup
-        if (locked == id || m_fields->m_bypass) {
-            m_fields->m_bypass = false;
+        // niveau locké, ou "Play without lock" déjà choisi
+        if (locked == id || g_freeID == id) {
             return LevelInfoLayer::onPlay(sender);
         }
 
-        // popup de choix
         Ref<LockLevelInfoLayer> self = this;
         createQuickPopup(
             "Lock mode",
@@ -48,8 +50,8 @@ class $modify(LockLevelInfoLayer, LevelInfoLayer) {
             "Play without lock", "Lock",
             [self, sender, id](auto, bool lockBtn) {
                 if (lockBtn) setLockedID(id);
-                self->m_fields->m_bypass = true;
-                self->onPlay(sender);
+                else g_freeID = id;
+                self->LevelInfoLayer::onPlay(sender);
             }
         );
     }
