@@ -17,61 +17,17 @@ namespace {
         Mod::get()->setSavedValue("locked-level-id", id);
         Mod::get()->setSavedValue("locked-level-name", name);
     }
-
-    void clearLockedLevel() {
-        setLockedLevel(0, "");
-    }
 }
 
-class LockPromptDelegate : public FLAlertLayerProtocol {
-private:
-    Ref<LevelInfoLayer> m_layer;
-    CCObject* m_sender;
-    int m_levelID;
-    std::string m_levelName;
-
-public:
-    static LockPromptDelegate* create(LevelInfoLayer* layer, CCObject* sender, int levelID, std::string const& levelName) {
-        auto ret = new LockPromptDelegate();
-        ret->m_layer = layer;
-        ret->m_sender = sender;
-        ret->m_levelID = levelID;
-        ret->m_levelName = levelName;
-        ret->autorelease();
-        return ret;
-    }
-
-    void FLAlert_Clicked(FLAlertLayer*, bool btn2) override {
-        if (!m_layer) return;
-
-        if (btn2) {
-            setLockedLevel(m_levelID, m_levelName);
-        } else if (auto* lockLayer = typeinfo_cast<LevelInfoLayer*>(m_layer.data())) {
-            // Marque le contournement uniquement si le layer est encore actif
-            Mod::get()->setSavedValue<int>("temp-bypass-level-id", m_levelID);
-        }
-
-        m_layer->onPlay(m_sender);
-    }
-};
-
 class $modify(LockLevelInfoLayer, LevelInfoLayer) {
-    bool init(GJGameLevel* level, bool challenge) {
-        if (!LevelInfoLayer::init(level, challenge)) {
-            return false;
-        }
-        return true;
-    }
+    struct Fields {
+        bool skipPrompt = false;
+    };
 
     void onPlay(CCObject* sender) {
-        if (!m_level) {
-            LevelInfoLayer::onPlay(sender);
-            return;
-        }
+        int levelID = m_level ? m_level->m_levelID.value() : 0;
 
-        int levelID = m_level->m_levelID.value();
-
-        // Ignore les niveaux locaux / editeur
+        // Local/editor levels are never locked
         if (levelID <= 0) {
             LevelInfoLayer::onPlay(sender);
             return;
@@ -79,34 +35,39 @@ class $modify(LockLevelInfoLayer, LevelInfoLayer) {
 
         int lockedID = getLockedLevelID();
 
-        if (lockedID != 0 && lockedID != levelID) {
-            FLAlertLayer::create(
-                "Level Locked",
-                fmt::format(
-                    "You must complete <cy>{}</c> (ID: {}) before playing another level!",
-                    getLockedLevelName(),
-                    lockedID
-                ),
-                "OK"
-            )->show();
-            return;
-        }
-
-        int bypassID = Mod::get()->getSavedValue<int>("temp-bypass-level-id", 0);
-        if (lockedID == levelID || bypassID == levelID) {
-            Mod::get()->setSavedValue("temp-bypass-level-id", 0);
+        if (lockedID == levelID || m_fields->skipPrompt) {
             LevelInfoLayer::onPlay(sender);
             return;
         }
 
-        auto* delegate = LockPromptDelegate::create(this, sender, levelID, m_level->m_levelName);
-        FLAlertLayer::create(
-            delegate,
+        if (lockedID != 0) {
+            createQuickPopup(
+                "Level Locked",
+                fmt::format(
+                    "You must complete <cy>{}</c> (ID: {}) first.",
+                    getLockedLevelName(), lockedID
+                ),
+                "OK", "Unlock",
+                [](auto, bool unlock) {
+                    if (unlock) setLockedLevel(0, "");
+                }
+            );
+            return;
+        }
+
+        Ref<LockLevelInfoLayer> self = this;
+        std::string levelName = m_level->m_levelName;
+
+        createQuickPopup(
             "Level Lock",
-            "Do you want to <cr>lock</c> this level?\nYou will not be able to play any other online level until you beat it.",
-            "Play Without Lock",
-            "Lock Level"
-        )->show();
+            "Lock this level?\nYou won't be able to play any other online level until you beat it.",
+            "Play without lock", "Lock",
+            [self, sender, levelID, levelName](auto, bool lock) {
+                if (lock) setLockedLevel(levelID, levelName);
+                else self->m_fields->skipPrompt = true;
+                self->LevelInfoLayer::onPlay(sender);
+            }
+        );
     }
 };
 
@@ -114,12 +75,10 @@ class $modify(LockPlayLayer, PlayLayer) {
     void levelComplete() {
         PlayLayer::levelComplete();
 
-        if (!m_level || m_isPracticeMode || m_isTestMode) {
-            return;
-        }
+        if (m_isPracticeMode || m_isTestMode || !m_level) return;
 
         if (m_level->m_levelID.value() == getLockedLevelID()) {
-            clearLockedLevel();
+            setLockedLevel(0, "");
         }
     }
 };
