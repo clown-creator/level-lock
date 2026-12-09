@@ -4,53 +4,88 @@
 
 using namespace geode::prelude;
 
-// niveau pour lequel on a choisi "Play without lock"
-static int g_freeID = 0;
+namespace {
+    int getLockedLevelID() {
+        return Mod::get()->getSavedValue<int>("locked-level-id", 0);
+    }
 
-static int getLockedID() {
-    return Mod::get()->getSavedValue<int>("locked-level", 0);
-}
-static void setLockedID(int id) {
-    Mod::get()->setSavedValue<int>("locked-level", id);
+    std::string getLockedLevelName() {
+        return Mod::get()->getSavedValue<std::string>("locked-level-name", "Unknown");
+    }
+
+    void setLockedLevel(int id, std::string const& name) {
+        Mod::get()->setSavedValue("locked-level-id", id);
+        Mod::get()->setSavedValue("locked-level-name", name);
+    }
+
+    void clearLockedLevel() {
+        setLockedLevel(0, "");
+    }
 }
 
 class $modify(LockLevelInfoLayer, LevelInfoLayer) {
+    struct Fields {
+        bool m_bypassPrompt = false;
+    };
+
     bool init(GJGameLevel* level, bool challenge) {
-        g_freeID = 0; // nouvel écran de niveau : on redemande
-        return LevelInfoLayer::init(level, challenge);
+        if (!LevelInfoLayer::init(level, challenge)) {
+            return false;
+        }
+        m_fields->m_bypassPrompt = false;
+        return true;
     }
 
     void onPlay(CCObject* sender) {
-        int id = m_level->m_levelID.value();
+        if (!m_level) {
+            LevelInfoLayer::onPlay(sender);
+            return;
+        }
 
-        // niveaux locaux : on ne touche à rien
-        if (id == 0) return LevelInfoLayer::onPlay(sender);
+        int levelID = m_level->m_levelID.value();
 
-        int locked = getLockedID();
+        // Ignore local editor levels
+        if (levelID <= 0) {
+            LevelInfoLayer::onPlay(sender);
+            return;
+        }
 
-        // un autre niveau est locké -> on bloque
-        if (locked != 0 && locked != id) {
+        int lockedID = getLockedLevelID();
+
+        if (lockedID != 0 && lockedID != levelID) {
             FLAlertLayer::create(
-                "Locked",
-                fmt::format("Tu dois d'abord finir le niveau <cy>{}</c> !", locked),
+                "Level Locked",
+                fmt::format(
+                    "You must complete <cy>{}</c> (ID: {}) before playing another level!",
+                    getLockedLevelName(),
+                    lockedID
+                ),
                 "OK"
             )->show();
             return;
         }
 
-        // niveau locké, ou "Play without lock" déjà choisi
-        if (locked == id || g_freeID == id) {
-            return LevelInfoLayer::onPlay(sender);
+        if (lockedID == levelID || m_fields->m_bypassPrompt) {
+            LevelInfoLayer::onPlay(sender);
+            return;
         }
 
         Ref<LockLevelInfoLayer> self = this;
+        std::string levelName = m_level->m_levelName;
+
         createQuickPopup(
-            "Lock mode",
-            "Veux-tu <cr>locker</c> ce niveau ?\nTu ne pourras pas jouer a un autre niveau avant de l'avoir fini.",
-            "Play without lock", "Lock",
-            [self, sender, id](auto, bool lockBtn) {
-                if (lockBtn) setLockedID(id);
-                else g_freeID = id;
+            "Level Lock",
+            "Do you want to <cr>lock</c> this level?\nYou will not be able to play any other online level until you beat it.",
+            "Play Without Lock",
+            "Lock Level",
+            [self, sender, levelID, levelName](auto, bool lockBtn) {
+                if (!self) return;
+
+                if (lockBtn) {
+                    setLockedLevel(levelID, levelName);
+                } else {
+                    self->m_fields->m_bypassPrompt = true;
+                }
                 self->LevelInfoLayer::onPlay(sender);
             }
         );
@@ -61,10 +96,12 @@ class $modify(LockPlayLayer, PlayLayer) {
     void levelComplete() {
         PlayLayer::levelComplete();
 
-        if (!m_isPracticeMode && !m_isTestMode) {
-            if (m_level->m_levelID.value() == getLockedID()) {
-                setLockedID(0); // niveau fini -> on déverrouille
-            }
+        if (!m_level || m_isPracticeMode || m_isTestMode) {
+            return;
+        }
+
+        if (m_level->m_levelID.value() == getLockedLevelID()) {
+            clearLockedLevel();
         }
     }
 };
