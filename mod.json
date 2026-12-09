@@ -1,5 +1,5 @@
 {
-    "geode": "4.0.0",
+    "geode": "6.1.0",
     "gd": {
         "win": "2.2074",
         "android": "2.2074",
@@ -10,5 +10,5 @@
     "name": "Level Lock",
     "version": "v1.0.0",
     "developer": "clown-creator",
-    "description": "Verrouille le jeu sur un seul niveau et ses copies."
+    "description": "Verrouille le jeu sur un niveau jusqu'à ce que tu l'aies fini."
 }
