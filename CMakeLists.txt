@@ -5,7 +5,7 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 project(LevelLock VERSION 1.0.1)
 
-file(GLOB SOURCES src/*.cpp)
+file(GLOB CONFIGURE_DEPENDS SOURCES src/*.cpp)
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
 if (NOT DEFINED ENV{GEODE_SDK})
